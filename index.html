@@ -45,6 +45,11 @@ nav button.on{color:var(--ink);border-bottom-color:var(--acc)}
 #f-sub{display:flex;gap:0;flex-wrap:wrap;font-size:15px;opacity:.92}
 #f-sub span+span{border-left:1px solid #fff8;margin-left:14px;padding-left:14px}
 
+#conta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
+.btn.peq{padding:7px 14px;font-size:15px}
+.nuv{font-weight:700;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.nuv::before{content:"";width:9px;height:9px;border-radius:50%;background:#2C8A4F}
+.nuv.sync::before{background:#C9A227}.nuv.erro{color:var(--danger)}.nuv.erro::before{background:var(--danger)}
 main{max-width:1120px;margin:0 auto;padding:28px max(20px,env(safe-area-inset-left)) 90px}
 section{display:none}section.on{display:block}
 .titulo-sec{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
@@ -155,8 +160,8 @@ dialog::backdrop{background:rgba(30,27,38,.5)}
 #toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:12px 22px;border-radius:10px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media(max-width:700px){
- .top{gap:0}.brand{padding:12px 0 4px;width:100%;font-size:21px}
- nav{margin-left:-10px;width:calc(100% + 20px);scrollbar-width:none}nav::-webkit-scrollbar{display:none}
+ .top{gap:0}.brand{padding:12px 0 4px;flex:1;font-size:21px}#conta{order:2;padding-top:6px}
+ nav{order:3;margin-left:-10px;width:calc(100% + 20px);scrollbar-width:none}nav::-webkit-scrollbar{display:none}
  nav button{padding:12px 8px 10px;font-size:14px}
  .faixa{padding-top:16px;padding-bottom:16px}
  #f-sub{gap:2px 14px}#f-sub span+span{border:0;margin:0;padding:0}
@@ -176,7 +181,7 @@ dialog::backdrop{background:rgba(30,27,38,.5)}
 </head>
 <body>
 <header class="top"><h1 class="brand">Folha de Canto</h1>
-<nav aria-label="Seções"><button data-t="montar" class="on">Montar folha</button><button data-t="musicas">Músicas</button><button data-t="hist">Histórico</button><button data-t="folha">Folha pronta</button></nav></header>
+<nav aria-label="Seções"><button data-t="montar" class="on">Montar folha</button><button data-t="musicas">Músicas</button><button data-t="hist">Histórico</button><button data-t="folha">Folha pronta</button></nav><div id="conta"></div></header>
 <div class="faixa" aria-live="polite"><div><span id="f-tempo"></span><span id="f-sub"></span></div></div>
 <main>
 
@@ -368,7 +373,7 @@ $("data").onchange=()=>{const s=db.sheets[$("data").value];if(s)carregar($("data
 function carregar(d){const s=db.sheets[d];if(!s)return;$("data").value=d;["paroquia","comunidade","titulo","refrao"].forEach(k=>$(k).value=s[k]||"");tempoSujo=!!s.tempo;$("tempo").value=s.tempo||tempoLit(d);if(s.lit){lit=s.lit;desenhaLit()}else buscaLit();cur={...s.slots};tab("montar")}
 function estado(){const slots={};for(const k in cur)if(cur[k])slots[k]=cur[k];
  return{paroquia:$("paroquia").value,comunidade:$("comunidade").value,titulo:$("titulo").value,tempo:$("tempo").value,lit,refrao:$("refrao").value,slots}}
-$("salvar").onclick=()=>{db.sheets[$("data").value]=estado();save();aviso("Salvo no histórico: "+fmt($("data").value))};
+$("salvar").onclick=()=>{const sh=estado();sh.u=Date.now();db.sheets[$("data").value]=sh;save();window.nuvem?.sheet($("data").value,sh);aviso("Salvo no histórico: "+fmt($("data").value))};
 $("gerar").onclick=()=>tab("folha");
 $("limpar").onclick=()=>{cur={};["titulo","refrao"].forEach(k=>$(k).value="");tempoSujo=false;buscaLit();drawSlots()};
 
@@ -384,11 +389,11 @@ function abrir(id,slot,pre){editing=id;const s=db.songs.find(x=>x.id==id)||pre||
 function links(){const q=encodeURIComponent(($("m_t").value||"")+" cifra letra");$("gl").href="https://www.google.com/search?q="+q;$("yt").href="https://www.youtube.com/results?search_query="+encodeURIComponent($("m_t").value)}
 $("m_t").oninput=links;
 $("f").onsubmit=e=>{if(e.submitter.value!="ok")return;
- const o={titulo:$("m_t").value.trim(),slot:$("m_s").value,letra:$("m_l").value,cifra:$("m_c").value,yt:$("m_y").value.trim(),url:curUrl};
- if(editing)Object.assign(db.songs.find(x=>x.id==editing),o);else{const id="s"+Date.now();db.songs.push({id,...o});
+ const o={titulo:$("m_t").value.trim(),slot:$("m_s").value,letra:$("m_l").value,cifra:$("m_c").value,yt:$("m_y").value.trim(),url:curUrl,u:Date.now()};
+ let sg;if(editing){sg=db.songs.find(x=>x.id==editing);Object.assign(sg,o)}else{const id="s"+Date.now();sg={id,...o};db.songs.push(sg);
   const k=o.slot;if(!cur[k])cur[k]=id}
- save();drawList();drawSlots();aviso("Música salva")};
-$("m_del").onclick=()=>{if(confirm("Excluir esta música?")){db.songs=db.songs.filter(x=>x.id!=editing);save();$("dlg").close();drawList();drawSlots()}};
+ save();window.nuvem?.song(sg);drawList();drawSlots();aviso("Música salva")};
+$("m_del").onclick=()=>{if(confirm("Excluir esta música?")){db.songs=db.songs.filter(x=>x.id!=editing);save();window.nuvem?.delSong(editing);$("dlg").close();drawList();drawSlots()}};
 function drawList(){const q=$("busca").value.toLowerCase();
  const h=SLOTS.map(([k,n])=>{
   const l=db.songs.filter(s=>s.slot==k&&(s.titulo+s.letra).toLowerCase().includes(q)).sort((a,b)=>a.titulo.localeCompare(b.titulo));
@@ -404,7 +409,7 @@ function drawHist(){const ds=Object.keys(db.sheets).sort().reverse();let m="";
   const itens=SLOTS.filter(([k])=>s.slots[k]).map(([k,n])=>{const g=db.songs.find(x=>x.id==s.slots[k]);return`<dt>${n}</dt><dd>${g?esc(g.titulo):"(música excluída)"}</dd>`}).join("");
   const dt=new Date(d+"T12:00:00");
   return h+`<article class="h-row"><div class="dia"><b>${d.slice(8)}</b><span>${dt.toLocaleDateString("pt-BR",{weekday:"short"}).replace(".","")}</span></div><div><h3>${esc(s.titulo||s.tempo||tempoLit(d))}</h3><p class="muted">${esc(s.tempo||tempoLit(d))}</p><dl class="itens">${itens}</dl></div><div class="h-acoes"><button class="btn" onclick="carregar('${d}')">Abrir e reutilizar</button><button class="link perigo" onclick="delSheet('${d}')">Excluir</button></div></article>`}).join("")||`<div class="vazio"><h3>Nenhuma folha salva ainda</h3><p>Monte uma folha e clique em “Salvar no histórico”. Ela aparece aqui, organizada por mês, para você reutilizar.</p></div>`}
-function delSheet(d){if(confirm("Excluir a folha de "+fmt(d)+"?")){delete db.sheets[d];save();drawHist()}}
+function delSheet(d){if(confirm("Excluir a folha de "+fmt(d)+"?")){delete db.sheets[d];save();window.nuvem?.delSheet(d);drawHist()}}
 
 // folha
 function drawFolha(){const s=estado(),g=k=>db.songs.find(x=>x.id==s.slots[k]);
@@ -422,7 +427,7 @@ $("doc").onclick=()=>{drawFolha();const corpo=$("folha").innerHTML.replace(/<div
 
 // backup
 $("exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:"application/json"}));a.download="backup-folha-canto.json";a.click()};
-$("imp").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d.songs||!d.sheets)throw 0;db=d;save();drawList();aviso("Cópia restaurada")}catch{alert("Arquivo inválido")}};
+$("imp").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d.songs||!d.sheets)throw 0;db=d;delete db.sync;save();window.nuvem?.tudo(db);drawList();aviso("Cópia restaurada")}catch{alert("Arquivo inválido")}};
 // favorito: lê a música aberta no Músicas para Missa e manda para cá
 $("bm").href="javascript:(function(){var q=function(s){return document.querySelector(s)},l=q('#div-letra'),c=q('#div-cifra'),i=q('#info'),y=q('iframe[src*=youtu]'),h=q('h1'),s=String(getSelection()),t=h?h.innerText.trim():document.title,d;if(l){d={t:t,l:l.innerText,c:c?c.innerText:'',y:y?y.src.split('?')[0].replace('/embed/','/watch?v='):'',e:i?i.innerText:'',u:location.href}}else if(s.trim()){d={t:t,s:s,u:location.href}}else{alert('Neste site, selecione com o mouse o texto da letra ou da cifra e clique no favorito de novo.');return}window.open('"+location.origin+location.pathname+"#import='+btoa(unescape(encodeURIComponent(JSON.stringify(d)))),'folhaCanto')})()";
 const ETAPAS=[[/PENITENC/,"penitencial"],[/ENTRADA|ABERTURA/,"entrada"],[/ACLAMA/,"aclamacao"],[/OFERENDA|OFERT|APRESENTA/,"oferendas"],[/SANTO/,"santo"],[/CORDEIRO/,"cordeiro"],[/COMUNH/,"comunhao"],[/FINAL/,"final"],[/SALMO/,"salmo"],[/GL[ÓO]RIA/,"gloria"]];
@@ -435,7 +440,54 @@ function importar(){const m=location.hash.match(/^#import=(.+)/);if(!m)return;hi
   abrir(null,null,{titulo:d.t,slot:et?et[1]:"entrada",letra:d.l.trim(),cifra:d.c.replace(/^\s*\n/,"").replace(/\s+$/,""),yt:d.y,url:d.u});
  }catch{alert("Não consegui ler a música enviada.")}}
 window.onhashchange=importar;
+
+// nuvem (Firebase): localStorage é o cache; a nuvem é a cópia que vale entre aparelhos
+let nuv={u:null,st:"fora"};
+window.statusNuvem=(t,e,u)=>{if(u!==undefined)nuv.u=u;nuv.st=t;nuv.err=e;if(e&&!nuv.u&&e.code!="auth/popup-closed-by-user"&&e.code!="auth/cancelled-popup-request")aviso("Não foi possível entrar: "+(e.code||e.message));pintaConta()};
+function pintaConta(){const u=nuv.u,s=nuv.st;let h;
+ if(!u)h=`<span class="muted" style="font-size:14px">Salvo só neste navegador</span><button class="btn peq" onclick="entrarNuvem()">Entrar com Google</button>`;
+ else{const t=s=="sync"?"Sincronizando…":s=="erro"?(nuv.err&&nuv.err.code=="permission-denied"?"Sem permissão na nuvem":"Erro ao sincronizar"):"Salvo na nuvem";
+  h=`<span class="nuv ${s}">${t}</span><span class="muted" style="font-size:14px">${esc((u.displayName||u.email||"").split(" ")[0])}</span><button class="link" onclick="window.nuvem?.sair()">Sair</button>`}
+ $("conta").innerHTML=h}
+function entrarNuvem(){if(!window.nuvem)return aviso("Não consegui conectar à nuvem. Verifique a internet e recarregue a página.");window.nuvem.entrar()}
+// junta o que veio da nuvem com o que está neste navegador (vence o mais recente, campo u)
+window.aoNuvem=(uid,cs,cf)=>{
+ if(db.sync&&db.sync.uid&&db.sync.uid!=uid){db.songs=[];db.sheets={}}   // dados locais eram de outra conta
+ const last=db.sync&&db.sync.uid==uid?db.sync.t:0,subS=[],subF={};
+ const ids=new Set(cs.map(x=>x.id)),songs=cs.map(c=>{const l=db.songs.find(x=>x.id==c.id);if(l&&(l.u||0)>(c.u||0)){subS.push(l);return l}return c});
+ // só local: criada depois da última sincronização (ou primeira vez) sobe; senão foi apagada em outro aparelho
+ for(const l of db.songs)if(!ids.has(l.id)&&(!last||(l.u||0)>last)){songs.push(l);subS.push(l)}
+ const sheets={...cf};
+ for(const d in cf){const l=db.sheets[d];if(l&&(l.u||0)>(cf[d].u||0)){sheets[d]=l;subF[d]=l}}
+ for(const d in db.sheets)if(!(d in cf)&&(!last||(db.sheets[d].u||0)>last)){sheets[d]=db.sheets[d];subF[d]=db.sheets[d]}
+ db.songs=songs;db.sheets=sheets;db.sync={uid,t:Date.now()};save();
+ window.nuvem?.enviar(subS,subF);drawSlots();drawList();drawHist();};
+pintaConta();
 buscaLit();drawSlots();importar();
+</script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {getFirestore,collection,getDocs,doc,setDoc,deleteDoc,writeBatch} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+// chaves públicas do app web: quem protege os dados são as regras do Firestore (cada conta só acessa usuarios/<seu uid>)
+const app=initializeApp({apiKey:"AIzaSyD_Ju1dDDgC8M1cr7ZDGEKzv7OQ2DF7Wp4",authDomain:"folha-de-canto-10ab0.firebaseapp.com",projectId:"folha-de-canto-10ab0",storageBucket:"folha-de-canto-10ab0.firebasestorage.app",messagingSenderId:"410562126725",appId:"1:410562126725:web:da67e82aa42ca9caeb1aec"});
+const auth=getAuth(app),fs=getFirestore(app);let uid=null;
+const limpo=o=>JSON.parse(JSON.stringify(o)),ref=(c,id)=>doc(fs,"usuarios",uid,c,id),st=(t,e)=>window.statusNuvem(t,e);
+const run=async p=>{st("sync");try{await p;st("ok")}catch(e){console.error(e);st("erro",e)}};
+async function lote(itens){for(let i=0;i<itens.length;i+=400){const b=writeBatch(fs);itens.slice(i,i+400).forEach(([c,id,v])=>b.set(ref(c,id),limpo(v)));await b.commit()}}
+// ponytail: apagar offline não sincroniza; some do aparelho no próximo login se outro aparelho apagou
+window.nuvem={
+ entrar:()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>st("erro",e)),
+ sair:()=>signOut(auth),
+ song:s=>uid&&run(setDoc(ref("musicas",s.id),limpo(s))),
+ sheet:(d,v)=>uid&&run(setDoc(ref("folhas",d),limpo(v))),
+ delSong:id=>uid&&run(deleteDoc(ref("musicas",id))),
+ delSheet:d=>uid&&run(deleteDoc(ref("folhas",d))),
+ enviar:(ss,ff)=>uid&&(ss.length||Object.keys(ff).length)&&run(lote([...ss.map(x=>["musicas",x.id,x]),...Object.entries(ff).map(([d,v])=>["folhas",d,v])])),
+ tudo:d=>uid&&run(lote([...d.songs.map(x=>["musicas",x.id,x]),...Object.entries(d.sheets).map(([k,v])=>["folhas",k,v])]))};
+onAuthStateChanged(auth,async u=>{uid=u?u.uid:null;st(u?"sync":"fora",null,u);if(!u)return;
+ try{const [a,b]=await Promise.all([getDocs(collection(fs,"usuarios",uid,"musicas")),getDocs(collection(fs,"usuarios",uid,"folhas"))]);
+  window.aoNuvem(uid,a.docs.map(d=>d.data()),Object.fromEntries(b.docs.map(d=>[d.id,d.data()])));st("ok")}catch(e){console.error(e);st("erro",e)}});
 </script>
 </body>
 </html>
