@@ -19,7 +19,8 @@ label{display:block;font-weight:bold;margin:8px 0 2px}
 input,select,textarea{width:100%;font:inherit;padding:7px;border:1px solid #bbb;border-radius:6px}
 textarea{min-height:140px}
 .mono{font-family:Consolas,monospace;font-size:15px;white-space:pre}
-button.b{background:var(--c);color:#fff;border:0;padding:9px 16px;border-radius:6px;font-size:16px;cursor:pointer;margin:4px 4px 4px 0}
+a.b{text-decoration:none;display:inline-block}
+button.b,a.b{background:var(--c);color:#fff;border:0;padding:9px 16px;border-radius:6px;font-size:16px;cursor:pointer;margin:4px 4px 4px 0}
 button.s{background:#e5dff0;color:#333}button.r{background:#b33}
 .row{display:grid;grid-template-columns:200px 1fr auto;gap:8px;align-items:center;margin:6px 0}
 .warn{color:#b35a00;font-size:14px}
@@ -59,6 +60,9 @@ body.p-cifras .letras{display:none}body.p-letras .cifras{display:none}.cifras{pa
   <button class="b" id="nova">+ Nova música</button>
   <input id="busca" placeholder="Buscar por título ou letra..." style="margin-top:8px">
  </div>
+ <div class="card noprint"><b>Importar do Músicas para Missa</b>
+  <p class="small">1) Arraste o botão abaixo para a barra de favoritos do navegador (Ctrl+Shift+B mostra a barra).<br>2) Abra uma música em musicasparamissa.com.br e clique nesse favorito: letra, cifra e vídeo chegam aqui preenchidos.</p>
+  <a class="b" id="bm" title="Arraste para a barra de favoritos">⭐ Mandar para a folha</a></div>
  <div id="lista"></div>
  <div class="card noprint"><b>Backup</b> <span class="small">(guarde de vez em quando — os dados ficam neste computador)</span><br>
   <button class="b s" id="exp">Baixar backup</button>
@@ -135,14 +139,15 @@ $("limpar").onclick=()=>{cur={};["titulo","refrao"].forEach(k=>$(k).value="");dr
 $("m_s").innerHTML=SLOTS.map(([k,n])=>`<option value="${k}">${n}</option>`).join("");
 $("nova").onclick=()=>abrir();
 $("busca").oninput=drawList;
-function abrir(id,slot){editing=id;const s=db.songs.find(x=>x.id==id)||{};
+let curUrl="";
+function abrir(id,slot,pre){editing=id;const s=db.songs.find(x=>x.id==id)||pre||{};curUrl=s.url||"";
  $("dt").textContent=id?"Editar música":"Nova música";
  $("m_t").value=s.titulo||"";$("m_s").value=s.slot||slot||"entrada";$("m_l").value=s.letra||"";$("m_c").value=s.cifra||"";$("m_y").value=s.yt||"";
  $("m_del").style.display=id?"":"none";links();$("dlg").showModal();}
 function links(){const q=encodeURIComponent(($("m_t").value||"")+" cifra letra");$("gl").href="https://www.google.com/search?q="+q;$("yt").href="https://www.youtube.com/results?search_query="+encodeURIComponent($("m_t").value)}
 $("m_t").oninput=links;
 $("f").onsubmit=e=>{if(e.submitter.value!="ok")return;
- const o={titulo:$("m_t").value.trim(),slot:$("m_s").value,letra:$("m_l").value,cifra:$("m_c").value,yt:$("m_y").value.trim()};
+ const o={titulo:$("m_t").value.trim(),slot:$("m_s").value,letra:$("m_l").value,cifra:$("m_c").value,yt:$("m_y").value.trim(),url:curUrl};
  if(editing)Object.assign(db.songs.find(x=>x.id==editing),o);else{const id="s"+Date.now();db.songs.push({id,...o});
   const k=o.slot;if(!cur[k])cur[k]=id}
  save();drawList();drawSlots();};
@@ -177,7 +182,17 @@ $("doc").onclick=()=>{drawFolha();const html=`<html><head><meta charset="utf-8">
 // backup
 $("exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:"application/json"}));a.download="backup-folha-canto.json";a.click()};
 $("imp").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d.songs||!d.sheets)throw 0;db=d;save();drawList();alert("Backup restaurado")}catch{alert("Arquivo inválido")}};
-drawSlots();
+// favorito: lê a música aberta no Músicas para Missa e manda para cá
+$("bm").href="javascript:(function(){var q=function(s){return document.querySelector(s)},l=q('#div-letra'),c=q('#div-cifra'),i=q('#info'),y=q('iframe[src*=youtu]'),h=q('h1');if(!l){alert('Abra antes a página de uma música do Músicas para Missa.');return}var d={t:h?h.innerText.trim():document.title,l:l.innerText,c:c?c.innerText:'',y:y?y.src.split('?')[0].replace('/embed/','/watch?v='):'',e:i?i.innerText:'',u:location.href};window.open('"+location.origin+location.pathname+"#import='+btoa(unescape(encodeURIComponent(JSON.stringify(d)))),'folhaCanto')})()";
+const ETAPAS=[[/PENITENC/,"penitencial"],[/ENTRADA|ABERTURA/,"entrada"],[/ACLAMA/,"aclamacao"],[/OFERENDA|OFERT|APRESENTA/,"oferendas"],[/SANTO/,"santo"],[/CORDEIRO/,"cordeiro"],[/COMUNH/,"comunhao"],[/FINAL/,"final"],[/SALMO/,"salmo"],[/GL[ÓO]RIA/,"gloria"]];
+function importar(){const m=location.hash.match(/^#import=(.+)/);if(!m)return;history.replaceState(null,"",location.pathname);
+ try{const d=JSON.parse(decodeURIComponent(escape(atob(m[1]))));tab("musicas");
+  const old=db.songs.find(s=>s.url&&s.url==d.u);if(old){alert("Esta música já está na biblioteca.");return abrir(old.id)}
+  const t=(d.e.split(/M[ÚU]SICA PARA/i)[1]||d.e).toUpperCase(),et=ETAPAS.find(([r])=>r.test(t));
+  abrir(null,null,{titulo:d.t,slot:et?et[1]:"entrada",letra:d.l.trim(),cifra:d.c.replace(/^\s*\n/,"").replace(/\s+$/,""),yt:d.y,url:d.u});
+ }catch{alert("Não consegui ler a música enviada.")}}
+window.onhashchange=importar;
+drawSlots();importar();
 </script>
 </body>
 </html>
