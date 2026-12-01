@@ -443,9 +443,9 @@ window.onhashchange=importar;
 
 // nuvem (Firebase): localStorage é o cache; a nuvem é a cópia que vale entre aparelhos
 let nuv={u:null,st:"fora"};
-window.statusNuvem=(t,e,u)=>{if(u!==undefined)nuv.u=u;nuv.st=t;nuv.err=e;if(e&&!nuv.u&&e.code!="auth/popup-closed-by-user"&&e.code!="auth/cancelled-popup-request")aviso("Não foi possível entrar: "+(e.code||e.message));pintaConta()};
+window.statusNuvem=(t,e,u)=>{if(u!==undefined)nuv.u=u;nuv.st=t;nuv.err=e;if(e&&!nuv.u)aviso("Não foi possível entrar: "+(e.code||e.message));pintaConta()};
 function pintaConta(){const u=nuv.u,s=nuv.st;let h;
- if(!u)h=`<span class="muted" style="font-size:14px">Salvo só neste navegador</span><button class="btn peq" onclick="entrarNuvem()">Entrar com Google</button>`;
+ if(!u)h=(nuv.err?`<span class="nuv erro">Erro ao entrar: ${esc(nuv.err.code||nuv.err.message||"")}</span><button class="link" onclick="window.nuvem?.entrarRedirect()">Tentar outro modo</button>`:`<span class="muted" style="font-size:14px">Salvo só neste navegador</span>`)+`<button class="btn peq" onclick="entrarNuvem()">Entrar com Google</button>`;
  else{const t=s=="sync"?"Sincronizando…":s=="erro"?(nuv.err&&nuv.err.code=="permission-denied"?"Sem permissão na nuvem":"Erro ao sincronizar"):"Salvo na nuvem";
   h=`<span class="nuv ${s}">${t}</span><span class="muted" style="font-size:14px">${esc((u.displayName||u.email||"").split(" ")[0])}</span><button class="link" onclick="window.nuvem?.sair()">Sair</button>`}
  $("conta").innerHTML=h}
@@ -467,7 +467,7 @@ buscaLit();drawSlots();importar();
 </script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {getFirestore,collection,getDocs,doc,setDoc,deleteDoc,writeBatch} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 // chaves públicas do app web: quem protege os dados são as regras do Firestore (cada conta só acessa usuarios/<seu uid>)
 const app=initializeApp({apiKey:"AIzaSyD_Ju1dDDgC8M1cr7ZDGEKzv7OQ2DF7Wp4",authDomain:"folha-de-canto-10ab0.firebaseapp.com",projectId:"folha-de-canto-10ab0",storageBucket:"folha-de-canto-10ab0.firebasestorage.app",messagingSenderId:"410562126725",appId:"1:410562126725:web:da67e82aa42ca9caeb1aec"});
@@ -478,6 +478,7 @@ async function lote(itens){for(let i=0;i<itens.length;i+=400){const b=writeBatch
 // ponytail: apagar offline não sincroniza; some do aparelho no próximo login se outro aparelho apagou
 window.nuvem={
  entrar:()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>st("erro",e)),
+ entrarRedirect:()=>signInWithRedirect(auth,new GoogleAuthProvider()).catch(e=>st("erro",e)),
  sair:()=>signOut(auth),
  song:s=>uid&&run(setDoc(ref("musicas",s.id),limpo(s))),
  sheet:(d,v)=>uid&&run(setDoc(ref("folhas",d),limpo(v))),
@@ -485,6 +486,7 @@ window.nuvem={
  delSheet:d=>uid&&run(deleteDoc(ref("folhas",d))),
  enviar:(ss,ff)=>uid&&(ss.length||Object.keys(ff).length)&&run(lote([...ss.map(x=>["musicas",x.id,x]),...Object.entries(ff).map(([d,v])=>["folhas",d,v])])),
  tudo:d=>uid&&run(lote([...d.songs.map(x=>["musicas",x.id,x]),...Object.entries(d.sheets).map(([k,v])=>["folhas",k,v])]))};
+getRedirectResult(auth).catch(e=>st("erro",e));
 onAuthStateChanged(auth,async u=>{uid=u?u.uid:null;st(u?"sync":"fora",null,u);if(!u)return;
  try{const [a,b]=await Promise.all([getDocs(collection(fs,"usuarios",uid,"musicas")),getDocs(collection(fs,"usuarios",uid,"folhas"))]);
   window.aoNuvem(uid,a.docs.map(d=>d.data()),Object.fromEntries(b.docs.map(d=>[d.id,d.data()])));st("ok")}catch(e){console.error(e);st("erro",e)}});
