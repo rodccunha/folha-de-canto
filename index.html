@@ -47,6 +47,7 @@ body.p-cifras .letras{display:none}body.p-letras .cifras{display:none}.cifras{pa
   <label>Paróquia</label><input id="paroquia" value="PARÓQUIA NOSSA SENHORA DE FÁTIMA">
   <label>Comunidade</label><input id="comunidade" value="COMUNIDADE NOSSA SENHORA AUXILIADORA">
   <label>Título (ex.: CANTOS PARA A MISSA VOTIVA DE Nsa. Sra. AUXILIADORA)</label><input id="titulo">
+  <label>Tempo litúrgico (preenchido pela data; ajuste se for solenidade ou festa)</label><input id="tempo">
   <label>Refrão orante (opcional, aparece no topo)</label><textarea id="refrao" style="min-height:70px"></textarea>
  </div>
  <div class="card" id="slots"></div>
@@ -114,6 +115,33 @@ function tab(t){document.querySelectorAll("nav button").forEach(b=>b.classList.t
 function usos(id){return Object.entries(db.sheets).filter(([d,s])=>Object.values(s.slots).includes(id)).map(([d])=>d).sort();}
 const fmt=d=>d.split("-").reverse().join("/");
 
+// tempo litúrgico calculado pela data (calendário do Brasil: Epifania no domingo)
+function tempoLit(ds){
+ const D=x=>new Date(x+"T00:00:00Z"),add=(d,n)=>new Date(d.getTime()+n*864e5),df=(a,b)=>Math.round((a-b)/864e5);
+ const dm=(a,b)=>a.getTime()==b.getTime();
+ const pascoa=y=>{const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=(h+l-7*m+114)%31+1;return new Date(Date.UTC(y,mo-1,da))};
+ const adv=y=>{const n=D(y+"-12-24");return add(add(n,-n.getUTCDay()),-21)};
+ const epif=y=>{const j=D(y+"-01-02");return add(j,(7-j.getUTCDay())%7)};
+ const bat=y=>{const e=epif(y);return e.getUTCDate()>=7?add(e,1):add(e,7)};
+ const d=D(ds),y=d.getUTCFullYear(),dom=d.getUTCDay()==0,E=pascoa(y),cin=add(E,-46),pent=add(E,49),a1=adv(y),B=bat(y);
+ const ano="ABC"[(d>=a1?y:y-1)%3];
+ let tp,nome,cor,n;
+ if(d>=a1&&d<D(y+"-12-25")){tp="Tempo do Advento";n=Math.floor(df(d,a1)/7)+1;nome=n+"º Domingo do Advento";cor=n==3?"rosa":"roxo"}
+ else if(d>=D(y+"-12-25")||d<=B){tp="Tempo do Natal";cor="branco";
+  nome=dm(d,epif(y))?"Epifania do Senhor":dm(d,B)?"Batismo do Senhor":d.getUTCDate()>=26&&d.getUTCMonth()==11?"Sagrada Família":"Domingo do Tempo do Natal"}
+ else if(d<cin){tp="Tempo Comum";n=1+Math.ceil(df(d,B)/7);nome=n+"º Domingo do Tempo Comum";cor="verde"}
+ else if(d<add(E,-3)){tp="Tempo da Quaresma";n=(df(d,cin)-4)/7+1;nome=n+"º Domingo da Quaresma";cor=n==4?"rosa":"roxo";
+  if(dm(d,add(E,-7))){nome="Domingo de Ramos";cor="vermelho"}}
+ else if(d<E){tp="Tríduo Pascal";nome="Tríduo Pascal";cor="branco"}
+ else if(d<=pent){tp="Tempo da Páscoa";n=df(d,E)/7+1;nome=n==1?"Domingo de Páscoa":dm(d,pent)?"Domingo de Pentecostes":n+"º Domingo da Páscoa";cor=dm(d,pent)?"vermelho":"branco"}
+ else if(d<a1){tp="Tempo Comum";n=34-df(a1,d)/7+1;nome=n+"º Domingo do Tempo Comum";cor="verde";
+  if(dm(d,add(pent,7))){nome="Santíssima Trindade";cor="branco"}
+  if(dm(d,add(pent,14))){nome="Corpus Christi";cor="branco"}
+  if(dm(d,add(a1,-7))){nome="Cristo Rei do Universo";cor="branco"}}
+ return (dom?nome+" – Ano "+ano:tp+" – Ano "+ano)+" · cor "+cor;
+}
+let tempoSujo=false;
+function atualizaTempo(){if(!tempoSujo)$("tempo").value=tempoLit($("data").value)}
 // montar
 function drawSlots(){
  $("slots").innerHTML=SLOTS.map(([k,n])=>{
@@ -127,13 +155,14 @@ function drawSlots(){
  $("slots").querySelectorAll("[data-new]").forEach(b=>b.onclick=()=>abrir(null,b.dataset.new));
 }
 $("data").value=new Date().toISOString().slice(0,10);
-$("data").onchange=()=>{const s=db.sheets[$("data").value];if(s)carregar($("data").value)};
-function carregar(d){const s=db.sheets[d];if(!s)return;$("data").value=d;["paroquia","comunidade","titulo","refrao"].forEach(k=>$(k).value=s[k]||"");cur={...s.slots};tab("montar")}
+$("tempo").oninput=()=>tempoSujo=true;
+$("data").onchange=()=>{const s=db.sheets[$("data").value];if(s)carregar($("data").value);else atualizaTempo()};
+function carregar(d){const s=db.sheets[d];if(!s)return;$("data").value=d;["paroquia","comunidade","titulo","refrao"].forEach(k=>$(k).value=s[k]||"");tempoSujo=!!s.tempo;$("tempo").value=s.tempo||tempoLit(d);cur={...s.slots};tab("montar")}
 function estado(){const slots={};for(const k in cur)if(cur[k])slots[k]=cur[k];
- return{paroquia:$("paroquia").value,comunidade:$("comunidade").value,titulo:$("titulo").value,refrao:$("refrao").value,slots}}
+ return{paroquia:$("paroquia").value,comunidade:$("comunidade").value,titulo:$("titulo").value,tempo:$("tempo").value,refrao:$("refrao").value,slots}}
 $("salvar").onclick=()=>{db.sheets[$("data").value]=estado();save();alert("Salvo no histórico de "+fmt($("data").value))};
 $("gerar").onclick=()=>tab("folha");
-$("limpar").onclick=()=>{cur={};["titulo","refrao"].forEach(k=>$(k).value="");drawSlots()};
+$("limpar").onclick=()=>{cur={};["titulo","refrao"].forEach(k=>$(k).value="");tempoSujo=false;atualizaTempo();drawSlots()};
 
 // músicas
 $("m_s").innerHTML=SLOTS.map(([k,n])=>`<option value="${k}">${n}</option>`).join("");
@@ -164,13 +193,13 @@ function drawHist(){const ds=Object.keys(db.sheets).sort().reverse();let m="";
  $("histlist").innerHTML=ds.map(d=>{const s=db.sheets[d],mm=d.slice(0,7);let h="";
   if(mm!=m){m=mm;h=`<h2>${new Date(mm+"-15").toLocaleDateString("pt-BR",{month:"long",year:"numeric"})}</h2>`}
   const itens=SLOTS.filter(([k])=>s.slots[k]).map(([k,n])=>{const g=db.songs.find(x=>x.id==s.slots[k]);return`<div><b>${n}:</b> ${g?esc(g.titulo):"(música excluída)"}</div>`}).join("");
-  return h+`<div class="card"><b>${fmt(d)}</b> — ${esc(s.titulo)}${itens}<button class="b s" onclick="carregar('${d}')">Abrir / reutilizar</button><button class="b s r" onclick="delSheet('${d}')">Excluir</button></div>`}).join("")||`<div class="card">Nenhuma folha salva ainda.</div>`}
+  return h+`<div class="card"><b>${fmt(d)}</b> — ${esc(s.titulo)}<div class="small">${esc(s.tempo||tempoLit(d))}</div>${itens}<button class="b s" onclick="carregar('${d}')">Abrir / reutilizar</button><button class="b s r" onclick="delSheet('${d}')">Excluir</button></div>`}).join("")||`<div class="card">Nenhuma folha salva ainda.</div>`}
 function delSheet(d){if(confirm("Excluir a folha de "+fmt(d)+"?")){delete db.sheets[d];save();drawHist()}}
 
 // folha
 function drawFolha(){const s=estado(),g=k=>db.songs.find(x=>x.id==s.slots[k]);
  const itens=SLOTS.filter(([k])=>g(k));
- let h=`<div class="letras"><h2>${esc(s.paroquia)}</h2><h2>${esc(s.comunidade)}</h2><h2>${esc(s.titulo)}</h2>`;
+ let h=`<div class="letras"><h2>${esc(s.paroquia)}</h2><h2>${esc(s.comunidade)}</h2><h2>${esc(s.titulo)}</h2><p style="text-align:center"><b>${esc(s.tempo)}</b></p>`;
  if(s.refrao.trim())h+=`<h4>Refrão orante:</h4><p>${esc(s.refrao)}</p>`;
  let n=0;h+=itens.map(([k,nm])=>`<h4>${String(++n).padStart(2,"0")} – ${nm.toUpperCase()}</h4><p>${esc(g(k).letra)}</p>`).join("")+`</div>`;
  h+=`<div class="cifras"><h2>CIFRAS — ${esc(s.titulo)} (${fmt($("data").value)})</h2>`+itens.map(([k,nm])=>{const x=g(k);return`<h4>${nm}: ${esc(x.titulo)}</h4><div class="cifra">${esc(x.cifra||x.letra)}</div>`}).join("")+`</div>`;
@@ -194,7 +223,7 @@ function importar(){const m=location.hash.match(/^#import=(.+)/);if(!m)return;hi
   abrir(null,null,{titulo:d.t,slot:et?et[1]:"entrada",letra:d.l.trim(),cifra:d.c.replace(/^\s*\n/,"").replace(/\s+$/,""),yt:d.y,url:d.u});
  }catch{alert("Não consegui ler a música enviada.")}}
 window.onhashchange=importar;
-drawSlots();importar();
+atualizaTempo();drawSlots();importar();
 </script>
 </body>
 </html>
