@@ -50,6 +50,9 @@ body.p-cifras .letras{display:none}body.p-letras .cifras{display:none}.cifras{pa
   <label>Tempo litúrgico (preenchido pela data; ajuste se for solenidade ou festa)</label><input id="tempo">
   <label>Refrão orante (opcional, aparece no topo)</label><textarea id="refrao" style="min-height:70px"></textarea>
  </div>
+ <div class="card" id="litcard"><b>Liturgia do dia</b>
+  <div id="litbox" class="small"></div>
+  <div id="atalhos" style="margin-top:8px"></div></div>
  <div class="card" id="slots"></div>
  <button class="b" id="salvar">💾 Salvar no histórico</button>
  <button class="b s" id="gerar">Ver folha pronta →</button>
@@ -140,7 +143,25 @@ function tempoLit(ds){
   if(dm(d,add(a1,-7))){nome="Cristo Rei do Universo";cor="branco"}}
  return (dom?nome+" – Ano "+ano:tp+" – Ano "+ano)+" · cor "+cor;
 }
-let tempoSujo=false;
+let tempoSujo=false,lit=null;
+// liturgia do dia: API não oficial (liturgia.up.railway.app); se falhar, fica o cálculo local
+async function buscaLit(){
+ const ds=$("data").value;atualizaTempo();lit=null;if(!ds)return;desenhaLit(1);
+ const [a,m,d]=ds.split("-").map(Number);
+ try{const c=new AbortController();setTimeout(()=>c.abort(),10000);
+  const r=await fetch(`https://liturgia.up.railway.app/?dia=${d}&mes=${m}&ano=${a}`,{signal:c.signal});if(!r.ok)throw 0;
+  const j=await r.json();if(!j.liturgia)throw 0;if($("data").value!=ds)return;
+  const f=o=>o&&o.referencia;
+  lit={liturgia:j.liturgia,cor:j.cor,salmoRef:f(j.salmo),refrao:j.salmo&&j.salmo.refrao,l1:f(j.primeiraLeitura),l2:f(j.segundaLeitura),ev:f(j.evangelho),entrada:j.antifonas&&j.antifonas.entrada,comunhao:j.antifonas&&j.antifonas.comunhao};
+  if(!tempoSujo){const ano=(tempoLit(ds).match(/Ano [ABC]/)||[""])[0];$("tempo").value=`${lit.liturgia}${ano?" – "+ano:""} · cor ${(lit.cor||"").toLowerCase()}`}
+ }catch{if($("data").value!=ds)return;lit=null}
+ desenhaLit();}
+function desenhaLit(carregando){
+ $("litbox").innerHTML=carregando?"Buscando a liturgia do dia…":lit?`<b>${esc(lit.liturgia)}</b> · cor ${esc((lit.cor||"").toLowerCase())}<br>1ª leitura: ${esc(lit.l1||"-")} · 2ª leitura: ${esc(lit.l2||"não há")} · Evangelho: ${esc(lit.ev||"-")}<br><b>Salmo ${esc(lit.salmoRef||"")}</b>${lit.refrao?" — refrão: “"+esc(lit.refrao)+"”":""}<details><summary>Antífonas</summary>Entrada: ${esc(lit.entrada||"-")}<br>Comunhão: ${esc(lit.comunhao||"-")}</details>`:"Não consegui buscar a liturgia (sem internet ou serviço fora do ar). O tempo litúrgico foi calculado pela data; ajuste à mão se for solenidade ou festa.";
+ const ds=$("data").value,t=ds?tempoLit(ds):"",ano=(t.match(/Ano ([ABC])/)||[])[1]||"",nm=t.split(" – ")[0],m=nm.match(/^(\d+)º Domingo (do|da) (Advento|Quaresma|Páscoa|Tempo Comum)$/);
+ const sl=m&&`${m[1]}o-domingo-${m[2]}-${m[3].normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(" ","-")}-ano-${ano.toLowerCase()}`;
+ const L=(u,x)=>`<a class="b s" style="color:#333" href="${u}" target="_blank" rel="noopener">${x}</a>`;
+ $("atalhos").innerHTML="Procurar músicas para esta data: "+L(sl?"https://musicasparamissa.com.br/sugestoes-para/"+sl+"/":"https://musicasparamissa.com.br/","Músicas para Missa"+(sl?"":" (use o calendário)"))+L("https://arquidiocesedegoiania.org.br/liturgias/cifras-partituras-ritmos/celebracoes-dominicais-solenidades/","Cifras da Arq. de Goiânia")+L("https://www.paulus.com.br/portal/o-domingo-playlists-e-partituras/celebracao/semanario-liturgico-catequetico","Playlists Paulus");}
 function atualizaTempo(){if(!tempoSujo)$("tempo").value=tempoLit($("data").value)}
 // montar
 function drawSlots(){
@@ -156,13 +177,13 @@ function drawSlots(){
 }
 $("data").value=new Date().toISOString().slice(0,10);
 $("tempo").oninput=()=>tempoSujo=true;
-$("data").onchange=()=>{const s=db.sheets[$("data").value];if(s)carregar($("data").value);else atualizaTempo()};
-function carregar(d){const s=db.sheets[d];if(!s)return;$("data").value=d;["paroquia","comunidade","titulo","refrao"].forEach(k=>$(k).value=s[k]||"");tempoSujo=!!s.tempo;$("tempo").value=s.tempo||tempoLit(d);cur={...s.slots};tab("montar")}
+$("data").onchange=()=>{const s=db.sheets[$("data").value];if(s)carregar($("data").value);else buscaLit()};
+function carregar(d){const s=db.sheets[d];if(!s)return;$("data").value=d;["paroquia","comunidade","titulo","refrao"].forEach(k=>$(k).value=s[k]||"");tempoSujo=!!s.tempo;$("tempo").value=s.tempo||tempoLit(d);if(s.lit){lit=s.lit;desenhaLit()}else buscaLit();cur={...s.slots};tab("montar")}
 function estado(){const slots={};for(const k in cur)if(cur[k])slots[k]=cur[k];
- return{paroquia:$("paroquia").value,comunidade:$("comunidade").value,titulo:$("titulo").value,tempo:$("tempo").value,refrao:$("refrao").value,slots}}
+ return{paroquia:$("paroquia").value,comunidade:$("comunidade").value,titulo:$("titulo").value,tempo:$("tempo").value,lit,refrao:$("refrao").value,slots}}
 $("salvar").onclick=()=>{db.sheets[$("data").value]=estado();save();alert("Salvo no histórico de "+fmt($("data").value))};
 $("gerar").onclick=()=>tab("folha");
-$("limpar").onclick=()=>{cur={};["titulo","refrao"].forEach(k=>$(k).value="");tempoSujo=false;atualizaTempo();drawSlots()};
+$("limpar").onclick=()=>{cur={};["titulo","refrao"].forEach(k=>$(k).value="");tempoSujo=false;buscaLit();drawSlots()};
 
 // músicas
 $("m_s").innerHTML=SLOTS.map(([k,n])=>`<option value="${k}">${n}</option>`).join("");
@@ -198,11 +219,11 @@ function delSheet(d){if(confirm("Excluir a folha de "+fmt(d)+"?")){delete db.she
 
 // folha
 function drawFolha(){const s=estado(),g=k=>db.songs.find(x=>x.id==s.slots[k]);
- const itens=SLOTS.filter(([k])=>g(k));
+ const sal=!g("salmo")&&s.lit&&s.lit.refrao?{titulo:"Salmo",letra:"Refrão: "+s.lit.refrao}:null,G=k=>k=="salmo"&&sal?sal:g(k),itens=SLOTS.filter(([k])=>G(k));
  let h=`<div class="letras"><h2>${esc(s.paroquia)}</h2><h2>${esc(s.comunidade)}</h2><h2>${esc(s.titulo)}</h2><p style="text-align:center"><b>${esc(s.tempo)}</b></p>`;
  if(s.refrao.trim())h+=`<h4>Refrão orante:</h4><p>${esc(s.refrao)}</p>`;
- let n=0;h+=itens.map(([k,nm])=>`<h4>${String(++n).padStart(2,"0")} – ${nm.toUpperCase()}</h4><p>${esc(g(k).letra)}</p>`).join("")+`</div>`;
- h+=`<div class="cifras"><h2>CIFRAS — ${esc(s.titulo)} (${fmt($("data").value)})</h2>`+itens.map(([k,nm])=>{const x=g(k);return`<h4>${nm}: ${esc(x.titulo)}</h4><div class="cifra">${esc(x.cifra||x.letra)}</div>`}).join("")+`</div>`;
+ let n=0;h+=itens.map(([k,nm])=>`<h4>${String(++n).padStart(2,"0")} – ${nm.toUpperCase()}${k=="salmo"&&s.lit&&s.lit.salmoRef?" ("+esc(s.lit.salmoRef)+")":""}</h4><p>${esc(G(k).letra)}</p>`).join("")+`</div>`;
+ h+=`<div class="cifras"><h2>CIFRAS — ${esc(s.titulo)} (${fmt($("data").value)})</h2>`+itens.filter(([k])=>g(k)).map(([k,nm])=>{const x=g(k);return`<h4>${nm}: ${esc(x.titulo)}</h4><div class="cifra">${esc(x.cifra||x.letra)}</div>`}).join("")+`</div>`;
  $("folha").innerHTML=h}
 function imprimir(t){document.body.className="p-"+t;print();document.body.className=""}
 $("doc").onclick=()=>{drawFolha();const html=`<html><head><meta charset="utf-8"></head><body>${$("folha").innerHTML.replace(/<div class="cifras">[\s\S]*$/,"")}</body></html>`;
@@ -223,7 +244,7 @@ function importar(){const m=location.hash.match(/^#import=(.+)/);if(!m)return;hi
   abrir(null,null,{titulo:d.t,slot:et?et[1]:"entrada",letra:d.l.trim(),cifra:d.c.replace(/^\s*\n/,"").replace(/\s+$/,""),yt:d.y,url:d.u});
  }catch{alert("Não consegui ler a música enviada.")}}
 window.onhashchange=importar;
-atualizaTempo();drawSlots();importar();
+buscaLit();drawSlots();importar();
 </script>
 </body>
 </html>
