@@ -253,6 +253,9 @@ dialog::backdrop{background:rgba(30,27,38,.5)}
  </div>
  <div class="papel"><div id="folha"></div></div>
 </section>
+<details class="noprint" id="diag" style="margin-top:44px"><summary>Diagnóstico do login</summary>
+ <p class="muted" style="margin:6px 0">Se o login não funcionar, copie este texto e envie.</p>
+ <pre id="diagtxt" class="mono" style="white-space:pre-wrap;font-size:13px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px"></pre></details>
 </main>
 
 <dialog id="dlg"><form method="dialog" id="f">
@@ -442,10 +445,12 @@ function importar(){const m=location.hash.match(/^#import=(.+)/);if(!m)return;hi
 window.onhashchange=importar;
 
 // nuvem (Firebase): localStorage é o cache; a nuvem é a cópia que vale entre aparelhos
+const DG=[];window.dg=m=>{DG.push(new Date().toLocaleTimeString("pt-BR")+"  "+m);$("diagtxt").textContent=DG.join("\n")};
+dg("página v3 em "+location.host+" · "+navigator.userAgent.replace(/^Mozilla\/5.0 /,"").slice(0,90));
 let nuv={u:null,st:"fora"};
 window.statusNuvem=(t,e,u)=>{if(u!==undefined)nuv.u=u;nuv.st=t;nuv.err=e;if(e&&!nuv.u)aviso("Não foi possível entrar: "+(e.code||e.message));pintaConta()};
 function pintaConta(){const u=nuv.u,s=nuv.st;let h;
- if(!u)h=(nuv.err?`<span class="nuv erro">Erro ao entrar: ${esc(nuv.err.code||nuv.err.message||"")}</span><button class="link" onclick="window.nuvem?.entrarRedirect()">Tentar outro modo</button>`:`<span class="muted" style="font-size:14px">Salvo só neste navegador</span>`)+`<button class="btn peq" onclick="entrarNuvem()">Entrar com Google</button>`;
+ if(!u)h=(nuv.err?`<span class="nuv erro">Erro ao entrar: ${esc(nuv.err.code||nuv.err.message||"")}</span><button class="link" onclick="window.nuvem?.entrarJanela()">Tentar com janela</button>`:`<span class="muted" style="font-size:14px">Salvo só neste navegador</span>`)+`<button class="btn peq" onclick="entrarNuvem()">Entrar com Google</button>`;
  else{const t=s=="sync"?"Sincronizando…":s=="erro"?(nuv.err&&nuv.err.code=="permission-denied"?"Sem permissão na nuvem":"Erro ao sincronizar"):"Salvo na nuvem";
   h=`<span class="nuv ${s}">${t}</span><span class="muted" style="font-size:14px">${esc((u.displayName||u.email||"").split(" ")[0])}</span><button class="link" onclick="window.nuvem?.sair()">Sair</button>`}
  $("conta").innerHTML=h}
@@ -477,8 +482,8 @@ const run=async p=>{st("sync");try{await p;st("ok")}catch(e){console.error(e);st
 async function lote(itens){for(let i=0;i<itens.length;i+=400){const b=writeBatch(fs);itens.slice(i,i+400).forEach(([c,id,v])=>b.set(ref(c,id),limpo(v)));await b.commit()}}
 // ponytail: apagar offline não sincroniza; some do aparelho no próximo login se outro aparelho apagou
 window.nuvem={
- entrar:()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(e=>st("erro",e)),
- entrarRedirect:()=>signInWithRedirect(auth,new GoogleAuthProvider()).catch(e=>st("erro",e)),
+ entrar:()=>{dg("indo para o Google (sem janela)");return signInWithRedirect(auth,new GoogleAuthProvider()).catch(e=>{dg("erro: "+(e.code||e.message));st("erro",e)})},
+ entrarJanela:()=>{dg("abrindo janela do Google");return signInWithPopup(auth,new GoogleAuthProvider()).then(r=>dg("janela concluiu: "+r.user.email)).catch(e=>{dg("erro da janela: "+(e.code||e.message));st("erro",e)})},
  sair:()=>signOut(auth),
  song:s=>uid&&run(setDoc(ref("musicas",s.id),limpo(s))),
  sheet:(d,v)=>uid&&run(setDoc(ref("folhas",d),limpo(v))),
@@ -486,10 +491,11 @@ window.nuvem={
  delSheet:d=>uid&&run(deleteDoc(ref("folhas",d))),
  enviar:(ss,ff)=>uid&&(ss.length||Object.keys(ff).length)&&run(lote([...ss.map(x=>["musicas",x.id,x]),...Object.entries(ff).map(([d,v])=>["folhas",d,v])])),
  tudo:d=>uid&&run(lote([...d.songs.map(x=>["musicas",x.id,x]),...Object.entries(d.sheets).map(([k,v])=>["folhas",k,v])]))};
-getRedirectResult(auth).catch(e=>st("erro",e));
-onAuthStateChanged(auth,async u=>{uid=u?u.uid:null;st(u?"sync":"fora",null,u);if(!u)return;
+dg("Firebase carregado, authDomain="+auth.config.authDomain);
+getRedirectResult(auth).then(r=>dg("volta do Google: "+(r?r.user.email:"sem retorno pendente"))).catch(e=>{dg("erro na volta do Google: "+(e.code||e.message));st("erro",e)});
+onAuthStateChanged(auth,async u=>{uid=u?u.uid:null;dg("estado do login: "+(u?u.email:"ninguém logado"));st(u?"sync":"fora",null,u);if(!u)return;
  try{const [a,b]=await Promise.all([getDocs(collection(fs,"usuarios",uid,"musicas")),getDocs(collection(fs,"usuarios",uid,"folhas"))]);
-  window.aoNuvem(uid,a.docs.map(d=>d.data()),Object.fromEntries(b.docs.map(d=>[d.id,d.data()])));st("ok")}catch(e){console.error(e);st("erro",e)}});
+  window.aoNuvem(uid,a.docs.map(d=>d.data()),Object.fromEntries(b.docs.map(d=>[d.id,d.data()])));st("ok")}catch(e){console.error(e);dg("erro ao ler a nuvem: "+(e.code||e.message));st("erro",e)}});
 </script>
 </body>
 </html>
