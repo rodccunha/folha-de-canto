@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Folha de Canto da Missa</title>
+<style>
+:root{--c:#5b3a8c;--bg:#f6f3fa}
+*{box-sizing:border-box}
+body{font:17px/1.4 Calibri,Arial,sans-serif;margin:0;background:var(--bg);color:#222}
+header{background:var(--c);color:#fff;padding:12px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font-size:20px;margin:0 16px 0 0}
+nav button{background:none;border:0;color:#fff;font-size:17px;padding:8px 14px;cursor:pointer;border-radius:6px}
+nav button.on{background:#fff3;font-weight:bold}
+main{max-width:980px;margin:16px auto;padding:0 12px}
+section{display:none}section.on{display:block}
+.card{background:#fff;border-radius:10px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px #0002}
+label{display:block;font-weight:bold;margin:8px 0 2px}
+input,select,textarea{width:100%;font:inherit;padding:7px;border:1px solid #bbb;border-radius:6px}
+textarea{min-height:140px}
+.mono{font-family:Consolas,monospace;font-size:15px;white-space:pre}
+button.b{background:var(--c);color:#fff;border:0;padding:9px 16px;border-radius:6px;font-size:16px;cursor:pointer;margin:4px 4px 4px 0}
+button.s{background:#e5dff0;color:#333}button.r{background:#b33}
+.row{display:grid;grid-template-columns:200px 1fr auto;gap:8px;align-items:center;margin:6px 0}
+.warn{color:#b35a00;font-size:14px}
+.small{font-size:14px;color:#666}
+dialog{max-width:700px;width:95%;border:0;border-radius:10px;padding:16px}
+#folha{background:#fff;padding:24px;font-family:Calibri,Arial,sans-serif}
+#folha h2,#folha h3{text-align:center;margin:2px 0}
+#folha h4{margin:14px 0 2px}
+#folha p{white-space:pre-wrap;margin:2px 0}
+.cifra{font-family:Consolas,monospace;white-space:pre;font-size:14px}
+@media print{header,nav,.noprint,section:not(#sec-folha){display:none!important}body{background:#fff}main{margin:0;max-width:none}
+#sec-folha{display:block!important}#folha{padding:0}.card{box-shadow:none;padding:0}
+body.p-cifras .letras{display:none}body.p-letras .cifras{display:none}.cifras{page-break-before:always}body.p-cifras .cifras{page-break-before:auto}}
+</style>
+</head>
+<body>
+<header><h1>🎶 Folha de Canto</h1>
+<nav><button data-t="montar" class="on">1. Montar</button><button data-t="musicas">2. Músicas</button><button data-t="hist">3. Histórico</button><button data-t="folha">4. Folha / Imprimir</button></nav></header>
+<main>
+
+<section id="sec-montar" class="on">
+ <div class="card">
+  <label>Data da missa</label><input type="date" id="data">
+  <label>Paróquia</label><input id="paroquia" value="PARÓQUIA NOSSA SENHORA DE FÁTIMA">
+  <label>Comunidade</label><input id="comunidade" value="COMUNIDADE NOSSA SENHORA AUXILIADORA">
+  <label>Título (ex.: CANTOS PARA A MISSA VOTIVA DE Nsa. Sra. AUXILIADORA)</label><input id="titulo">
+  <label>Refrão orante (opcional, aparece no topo)</label><textarea id="refrao" style="min-height:70px"></textarea>
+ </div>
+ <div class="card" id="slots"></div>
+ <button class="b" id="salvar">💾 Salvar no histórico</button>
+ <button class="b s" id="gerar">Ver folha pronta →</button>
+ <button class="b s" id="limpar">Nova folha em branco</button>
+</section>
+
+<section id="sec-musicas">
+ <div class="card">
+  <button class="b" id="nova">+ Nova música</button>
+  <input id="busca" placeholder="Buscar por título ou letra..." style="margin-top:8px">
+ </div>
+ <div id="lista"></div>
+ <div class="card noprint"><b>Backup</b> <span class="small">(guarde de vez em quando — os dados ficam neste computador)</span><br>
+  <button class="b s" id="exp">Baixar backup</button>
+  <label class="b s" style="display:inline-block;cursor:pointer;font-weight:normal">Restaurar backup<input type="file" id="imp" accept=".json" hidden></label></div>
+</section>
+
+<section id="sec-hist"><div id="histlist"></div></section>
+
+<section id="sec-folha">
+ <div class="card noprint">
+  <button class="b" onclick="imprimir('letras')">🖨 Imprimir folha de letras</button>
+  <button class="b" onclick="imprimir('cifras')">🖨 Imprimir cifras</button>
+  <button class="b s" id="doc">⬇ Baixar para Word (.doc)</button>
+ </div>
+ <div id="folha"></div>
+</section>
+</main>
+
+<dialog id="dlg"><form method="dialog" id="f">
+ <h2 id="dt">Música</h2>
+ <label>Título</label><input id="m_t" required>
+ <label>Momento da missa</label><select id="m_s"></select>
+ <label>Letra (como vai na folha)</label><textarea id="m_l"></textarea>
+ <label>Cifra (opcional — cole com os acordes sobre a letra)</label><textarea id="m_c" class="mono"></textarea>
+ <label>Link do YouTube (opcional)</label><input id="m_y" placeholder="https://youtube.com/...">
+ <p class="small">Procurar: <a id="gl" target="_blank">Google (letra + cifra)</a> · <a id="yt" target="_blank">YouTube</a> · <a href="https://www.musicasparamissa.com.br" target="_blank">Músicas para Missa</a></p>
+ <button class="b" value="ok">Salvar</button><button class="b s" value="x" formnovalidate>Cancelar</button>
+ <button class="b r" type="button" id="m_del">Excluir</button>
+</form></dialog>
+
+<script>
+const SLOTS=[["entrada","Canto de Entrada"],["penitencial","Canto Penitencial"],["gloria","Glória"],["salmo","Salmo"],["aclamacao","Aclamação ao Evangelho"],["oferendas","Canto das Oferendas"],["santo","Santo"],["cordeiro","Cordeiro"],["comunhao","Canto de Comunhão"],["final","Canto Final"],["outro","Outro / Refrão orante"]];
+const KEY="folhaCanto.v1";
+let db=JSON.parse(localStorage.getItem(KEY)||'{"songs":[],"sheets":{}}');
+const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+const $=id=>document.getElementById(id);
+const esc=s=>(s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const slotName=k=>SLOTS.find(s=>s[0]==k)[1];
+let cur={};      // slot -> songId (folha em edição)
+let editing=null;
+
+// abas
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>tab(b.dataset.t));
+function tab(t){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t==t));
+ document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id=="sec-"+t));
+ if(t=="montar")drawSlots();if(t=="musicas")drawList();if(t=="hist")drawHist();if(t=="folha")drawFolha();}
+
+// último uso de cada música
+function usos(id){return Object.entries(db.sheets).filter(([d,s])=>Object.values(s.slots).includes(id)).map(([d])=>d).sort();}
+const fmt=d=>d.split("-").reverse().join("/");
+
+// montar
+function drawSlots(){
+ $("slots").innerHTML=SLOTS.map(([k,n])=>{
+  const opts=db.songs.filter(s=>s.slot==k||k=="outro").sort((a,b)=>a.titulo.localeCompare(b.titulo));
+  const all=db.songs.filter(s=>!opts.includes(s));
+  const o=l=>l.map(s=>`<option value="${s.id}"${cur[k]==s.id?" selected":""}>${esc(s.titulo)}</option>`).join("");
+  const u=cur[k]?usos(cur[k]).filter(d=>d!=$("data").value):[];
+  const w=u.length?`<div class="warn">já usada em ${fmt(u[u.length-1])}${u.length>1?` (e mais ${u.length-1}x)`:""}</div>`:"";
+  return `<div class="row"><b>${n}</b><div><select data-k="${k}"><option value="">— nenhuma —</option>${o(opts)}${all.length?`<optgroup label="Outros momentos">${o(all)}</optgroup>`:""}</select>${w}</div><button class="b s" data-new="${k}">+ nova</button></div>`}).join("");
+ $("slots").querySelectorAll("select").forEach(s=>s.onchange=()=>{cur[s.dataset.k]=s.value;drawSlots()});
+ $("slots").querySelectorAll("[data-new]").forEach(b=>b.onclick=()=>abrir(null,b.dataset.new));
+}
+$("data").value=new Date().toISOString().slice(0,10);
+$("data").onchange=()=>{const s=db.sheets[$("data").value];if(s)carregar($("data").value)};
+function carregar(d){const s=db.sheets[d];if(!s)return;$("data").value=d;["paroquia","comunidade","titulo","refrao"].forEach(k=>$(k).value=s[k]||"");cur={...s.slots};tab("montar")}
+function estado(){const slots={};for(const k in cur)if(cur[k])slots[k]=cur[k];
+ return{paroquia:$("paroquia").value,comunidade:$("comunidade").value,titulo:$("titulo").value,refrao:$("refrao").value,slots}}
+$("salvar").onclick=()=>{db.sheets[$("data").value]=estado();save();alert("Salvo no histórico de "+fmt($("data").value))};
+$("gerar").onclick=()=>tab("folha");
+$("limpar").onclick=()=>{cur={};["titulo","refrao"].forEach(k=>$(k).value="");drawSlots()};
+
+// músicas
+$("m_s").innerHTML=SLOTS.map(([k,n])=>`<option value="${k}">${n}</option>`).join("");
+$("nova").onclick=()=>abrir();
+$("busca").oninput=drawList;
+function abrir(id,slot){editing=id;const s=db.songs.find(x=>x.id==id)||{};
+ $("dt").textContent=id?"Editar música":"Nova música";
+ $("m_t").value=s.titulo||"";$("m_s").value=s.slot||slot||"entrada";$("m_l").value=s.letra||"";$("m_c").value=s.cifra||"";$("m_y").value=s.yt||"";
+ $("m_del").style.display=id?"":"none";links();$("dlg").showModal();}
+function links(){const q=encodeURIComponent(($("m_t").value||"")+" cifra letra");$("gl").href="https://www.google.com/search?q="+q;$("yt").href="https://www.youtube.com/results?search_query="+encodeURIComponent($("m_t").value)}
+$("m_t").oninput=links;
+$("f").onsubmit=e=>{if(e.submitter.value!="ok")return;
+ const o={titulo:$("m_t").value.trim(),slot:$("m_s").value,letra:$("m_l").value,cifra:$("m_c").value,yt:$("m_y").value.trim()};
+ if(editing)Object.assign(db.songs.find(x=>x.id==editing),o);else{const id="s"+Date.now();db.songs.push({id,...o});
+  const k=o.slot;if(!cur[k])cur[k]=id}
+ save();drawList();drawSlots();};
+$("m_del").onclick=()=>{if(confirm("Excluir esta música?")){db.songs=db.songs.filter(x=>x.id!=editing);save();$("dlg").close();drawList();drawSlots()}};
+function drawList(){const q=$("busca").value.toLowerCase();
+ $("lista").innerHTML=SLOTS.map(([k,n])=>{
+  const l=db.songs.filter(s=>s.slot==k&&(s.titulo+s.letra).toLowerCase().includes(q)).sort((a,b)=>a.titulo.localeCompare(b.titulo));
+  if(!l.length)return"";
+  return`<div class="card"><b>${n}</b>`+l.map(s=>{const u=usos(s.id);
+   return`<div class="row" style="grid-template-columns:1fr auto auto"><div>${esc(s.titulo)} <span class="small">${u.length?"· usada "+u.length+"x, última "+fmt(u[u.length-1]):"· nunca usada"}</span></div>${s.yt?`<a href="${esc(s.yt)}" target="_blank">▶ vídeo</a>`:"<span></span>"}<button class="b s" onclick="abrir('${s.id}')">Editar</button></div>`}).join("")+`</div>`}).join("")||`<div class="card">Nenhuma música ainda. Clique em "+ Nova música".</div>`}
+
+// histórico
+function drawHist(){const ds=Object.keys(db.sheets).sort().reverse();let m="";
+ $("histlist").innerHTML=ds.map(d=>{const s=db.sheets[d],mm=d.slice(0,7);let h="";
+  if(mm!=m){m=mm;h=`<h2>${new Date(mm+"-15").toLocaleDateString("pt-BR",{month:"long",year:"numeric"})}</h2>`}
+  const itens=SLOTS.filter(([k])=>s.slots[k]).map(([k,n])=>{const g=db.songs.find(x=>x.id==s.slots[k]);return`<div><b>${n}:</b> ${g?esc(g.titulo):"(música excluída)"}</div>`}).join("");
+  return h+`<div class="card"><b>${fmt(d)}</b> — ${esc(s.titulo)}${itens}<button class="b s" onclick="carregar('${d}')">Abrir / reutilizar</button><button class="b s r" onclick="delSheet('${d}')">Excluir</button></div>`}).join("")||`<div class="card">Nenhuma folha salva ainda.</div>`}
+function delSheet(d){if(confirm("Excluir a folha de "+fmt(d)+"?")){delete db.sheets[d];save();drawHist()}}
+
+// folha
+function drawFolha(){const s=estado(),g=k=>db.songs.find(x=>x.id==s.slots[k]);
+ const itens=SLOTS.filter(([k])=>g(k));
+ let h=`<div class="letras"><h2>${esc(s.paroquia)}</h2><h2>${esc(s.comunidade)}</h2><h2>${esc(s.titulo)}</h2>`;
+ if(s.refrao.trim())h+=`<h4>Refrão orante:</h4><p>${esc(s.refrao)}</p>`;
+ let n=0;h+=itens.map(([k,nm])=>`<h4>${String(++n).padStart(2,"0")} – ${nm.toUpperCase()}</h4><p>${esc(g(k).letra)}</p>`).join("")+`</div>`;
+ h+=`<div class="cifras"><h2>CIFRAS — ${esc(s.titulo)} (${fmt($("data").value)})</h2>`+itens.map(([k,nm])=>{const x=g(k);return`<h4>${nm}: ${esc(x.titulo)}</h4><div class="cifra">${esc(x.cifra||x.letra)}</div>`}).join("")+`</div>`;
+ $("folha").innerHTML=h}
+function imprimir(t){document.body.className="p-"+t;print();document.body.className=""}
+$("doc").onclick=()=>{drawFolha();const html=`<html><head><meta charset="utf-8"></head><body>${$("folha").innerHTML.replace(/<div class="cifras">[\s\S]*$/,"")}</body></html>`;
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+html],{type:"application/msword"}));a.download="Folha de canto "+$("data").value+".doc";a.click()};
+
+// backup
+$("exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:"application/json"}));a.download="backup-folha-canto.json";a.click()};
+$("imp").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d.songs||!d.sheets)throw 0;db=d;save();drawList();alert("Backup restaurado")}catch{alert("Arquivo inválido")}};
+drawSlots();
+</script>
+</body>
+</html>
