@@ -1,0 +1,12 @@
+const assert = require("assert");
+require("./public/tom.js");
+const T = globalThis.Tom;
+assert.equal(T.transpor("     D        G", 1), "     Eb       Ab");
+assert.equal(T.transpor("Em7/9            A", 2), "F#m7/9           B");
+assert.equal(T.transpor("INTRO: D Bb6/D", 1), "INTRO: Eb B6/Eb");
+assert.equal(T.transpor("C   D/F#  G7M  (2x)", -1), "B   C#/F  F#7M (2x)");
+assert.equal(T.transpor("C#m7(b5)  B°", 1), "Dm7(b5)   C°");
+assert.equal(T.transpor("G C", 12), "G C");
+for (const letra of ["Em Deus confio", "E a fé", "A Deus", "Amém", "1. SENHOR VIESTES SALVAR", "Dai-nos a paz"]) assert.equal(T.transpor(letra, 3), letra, letra);
+assert.equal(T.transpor(T.transpor("F#m  B7  E  C#", 5), -5), "F#m  B7  E  C#");
+console.log("tom: OK");

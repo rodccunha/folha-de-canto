@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cifras da Missa</title>
+<meta name="theme-color" content="#5b3a8a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cifras">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Newsreader:opsz,wght@6..72,500&display=swap">
+<script>
+// iPhone/iPad guardam o endereço atual (com o código) ao "Adicionar à Tela de Início"; com manifest usariam o start_url
+if (!/iPad|iPhone|iPod/.test(navigator.userAgent) && !(navigator.platform == "MacIntel" && navigator.maxTouchPoints > 1))
+  document.head.insertAdjacentHTML("beforeend", '<link rel="manifest" href="/tocar.webmanifest">');
+</script>
+<style>
+:root{--acc:#5B3A8A;--bg:#F7F6F9;--card:#fff;--ink:#1E1B26;--muted:#625E6E;--line:#E2DFE9;--chord:#4A2C78;--size:15px;color-scheme:light}
+body[data-cor=verde]{--acc:#2C6A4A;--chord:#1D5A3C}
+body[data-cor=branco]{--acc:#92701A;--chord:#765A0F}
+body[data-cor=vermelho]{--acc:#A32D2D;--chord:#8E2020}
+body[data-cor=rosa]{--acc:#B04574;--chord:#8E2F5A}
+@media(prefers-color-scheme:dark){
+ body,body[data-cor]{--bg:#121015;--card:#1B1820;--ink:#F1EFF5;--muted:#A9A4B5;--line:#302B38;--chord:#FFD27A;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif}
+header{background:var(--acc);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 14px}
+h1{margin:0;font:500 24px/1.2 Newsreader,Georgia,serif}
+header p{margin:4px 0 0;font-size:15px;opacity:.92}
+.barra{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;background:var(--card);border-bottom:1px solid var(--line);padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
+.barra select{flex:1;min-width:0}
+select,button{font:700 16px inherit;font-family:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:8px;min-height:44px;padding:6px 12px}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{max-width:900px;margin:0 auto;padding:12px 12px calc(40px + env(safe-area-inset-bottom))}
+article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px;scroll-margin-top:70px}
+article h2{margin:0;font:500 21px/1.25 Newsreader,Georgia,serif}
+.momento{color:var(--muted);font-size:14px;font-weight:700}
+.tom{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.tom button{min-width:64px}
+.tom output{min-width:108px;text-align:center;font-weight:700}
+.tom a{margin-left:auto;color:var(--ink);font-size:15px;font-weight:700;padding:10px 0}
+pre{margin:0;font:var(--size)/1.35 Consolas,"Roboto Mono",Menlo,monospace;overflow-x:auto;white-space:pre}
+pre .c{color:var(--chord);font-weight:700}
+.vazio{text-align:center;color:var(--muted);padding:40px 16px}
+</style>
+</head>
+<body>
+<header><h1 id="titulo">Cifras da Missa</h1><p id="sub"></p></header>
+<div class="barra">
+ <select id="data" aria-label="Data da missa"></select>
+ <button id="menos" aria-label="Diminuir letra">A−</button>
+ <button id="mais" aria-label="Aumentar letra">A+</button>
+</div>
+<main id="lista"><p class="vazio">Carregando as cifras…</p></main>
+
+<script src="/tom.js"></script>
+<script type="module">
+const $ = id => document.getElementById(id);
+const esc = s => String(s || "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ler = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
+const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} };
+
+// o código de quem publica vem no link e fica guardado para o app instalado abrir sem ele
+const g = new URLSearchParams(location.search).get("g") || ler("tocar.g", "");
+if (g) gravar("tocar.g", g);
+let folhas = ler("tocar.folhas." + g, null), tons = ler("tocar.tons", {}), size = ler("tocar.size", 15);
+
+const aplicarTamanho = () => document.documentElement.style.setProperty("--size", size + "px");
+$("menos").onclick = () => { size = Math.max(11, size - 1); gravar("tocar.size", size); aplicarTamanho() };
+$("mais").onclick = () => { size = Math.min(28, size + 1); gravar("tocar.size", size); aplicarTamanho() };
+aplicarTamanho();
+
+const fmt = d => new Date(d + "T12:00:00").toLocaleDateString("pt-BR", {weekday:"short", day:"2-digit", month:"2-digit", year:"numeric"});
+const hoje = () => new Date().toLocaleDateString("sv");   // AAAA-MM-DD no fuso do aparelho
+const rotulo = n => n == 0 ? "Tom original" : (n > 0 ? "+" : "−") + String(Math.abs(n) / 2).replace(".", ",") + (Math.abs(n) > 2 ? " tons" : " tom");
+const cifraHtml = (texto, n) => Tom.transpor(texto.replace(/\r/g, ""), n).split("\n").map(l => Tom.ehLinha(l) ? `<span class="c">${esc(l)}</span>` : esc(l)).join("\n");
+
+function avisar(t) { $("lista").innerHTML = `<p class="vazio">${esc(t)}</p>` }
+function desenhar() {
+  const datas = Object.keys(folhas || {}).sort();
+  if (!datas.length) return avisar("Ainda não há folha publicada.");
+  const sel = datas.includes($("data").value) ? $("data").value : datas.find(d => d >= hoje()) || datas.at(-1);
+  $("data").innerHTML = datas.map(d => `<option value="${esc(d)}"${d == sel ? " selected" : ""}>${esc(fmt(d))}</option>`).join("");
+  const f = folhas[sel];
+  document.body.dataset.cor = ((f.tempo || "").match(/cor\s+(\w+)/i) || [])[1]?.toLowerCase() || "roxo";
+  $("titulo").textContent = f.titulo || "Cifras da Missa";
+  $("sub").textContent = (f.tempo || "").split(" · ")[0];
+  $("lista").innerHTML = (f.itens || []).map((x, i) => {
+    const n = tons[x.id] || 0;
+    return `<article><div class="momento">${esc(x.momento)}</div><h2>${esc(x.titulo)}</h2>
+      <div class="tom"><button data-i="${i}" data-p="-1" aria-label="Baixar meio tom">− ½</button><output>${rotulo(n)}</output><button data-i="${i}" data-p="1" aria-label="Subir meio tom">+ ½</button>
+      ${/^https:\/\//.test(x.yt || "") ? `<a href="${esc(x.yt)}" target="_blank" rel="noopener">Ouvir</a>` : ""}</div>
+      <pre>${cifraHtml(x.texto || "", n)}</pre></article>`;
+  }).join("") || `<p class="vazio">Esta folha não tem músicas.</p>`;
+  $("lista").querySelectorAll("button[data-p]").forEach(b => b.onclick = () => {
+    const x = f.itens[b.dataset.i], art = b.closest("article");
+    let n = ((tons[x.id] || 0) + Number(b.dataset.p)) % 12;   // 6 tons voltam ao original
+    tons[x.id] = n; gravar("tocar.tons", tons);
+    art.querySelector("output").textContent = rotulo(n);
+    art.querySelector("pre").innerHTML = cifraHtml(x.texto || "", n);
+  });
+}
+$("data").onchange = () => { desenhar(); scrollTo(0, 0) };
+
+// tela sempre acesa enquanto toca (onde o navegador permitir)
+const acordado = () => navigator.wakeLock?.request("screen").catch(() => {});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { acordado(); atualizar() } });
+document.addEventListener("click", acordado, {once: true});
+acordado();
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+
+async function atualizar() {
+  if (!g) return;
+  try {
+    const A = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js");
+    const F = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-lite.js");
+    const app = A.getApps()[0] || A.initializeApp({apiKey:"AIzaSyD_Ju1dDDgC8M1cr7ZDGEKzv7OQ2DF7Wp4",projectId:"folha-de-canto-10ab0",appId:"1:410562126725:web:da67e82aa42ca9caeb1aec"});
+    const doc = await F.getDoc(F.doc(F.getFirestore(app), "publicadas", g));
+    folhas = doc.data()?.folhas || {};
+    gravar("tocar.folhas." + g, folhas);
+    desenhar();
+  } catch (e) {
+    console.error(e);
+    if (!folhas) avisar(e.code == "permission-denied" ? "A publicação ainda não foi liberada. Avise quem monta a folha." : "Não consegui carregar. Verifique a internet e abra de novo.");
+  }
+}
+if (!g) avisar("Abra pelo link que quem monta a folha enviou.");
+else { if (folhas) desenhar(); atualizar() }
+</script>
+</body>
+</html>

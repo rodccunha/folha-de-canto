@@ -248,8 +248,16 @@ dialog::backdrop{background:rgba(30,27,38,.5)}
   <button class="btn pri" onclick="imprimir('letras')">Imprimir folha de letras</button>
   <button class="btn" onclick="imprimir('cifras')">Imprimir cifras</button>
   <button class="btn neutro" id="doc">Baixar para Word</button>
+  <button class="btn" id="publicar">Enviar para quem toca</button>
   <span class="sp"></span>
   <span class="muted">Na janela de impressão, escolha A4 e desmarque “Cabeçalhos e rodapés”.</span>
+ </div>
+ <div class="painel noprint" id="partilha" hidden>
+  <h3 style="margin-bottom:4px">Cifras publicadas</h3>
+  <p class="muted" style="margin-bottom:10px">Quem tiver este link vê as cifras no celular ou tablet, sem precisar de conta. O link é sempre o mesmo. Se mudar a folha, envie de novo.</p>
+  <input id="link" readonly aria-label="Link para quem toca" style="margin-bottom:10px">
+  <button class="btn" id="copiar">Copiar link</button>
+  <a class="btn pri" id="zap" target="_blank" rel="noopener">Enviar no WhatsApp</a>
  </div>
  <div class="papel"><div id="folha"></div></div>
 </section>
@@ -428,6 +436,19 @@ $("doc").onclick=()=>{drawFolha();const corpo=$("folha").innerHTML.replace(/<div
  const html=`<html><head><meta charset="utf-8"><style>.cab{text-align:center}h2{font-size:18pt}h3{font-size:11pt;margin:14pt 0 2pt}p{margin:0}</style></head><body>${corpo}</body></html>`;
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+html],{type:"application/msword"}));a.download="Folha de canto "+$("data").value+".doc";a.click()};
 
+// publicar as cifras para quem toca
+$("publicar").onclick=async()=>{
+ const s=estado(),d=$("data").value;
+ const itens=SLOTS.flatMap(([k,nm])=>{const x=db.songs.find(v=>v.id==s.slots[k]);return x?[{id:x.id,momento:nm,titulo:x.titulo,texto:x.cifra||x.letra,yt:x.yt||""}]:[]});
+ if(!itens.length)return aviso("Escolha pelo menos um canto antes de enviar.");
+ if(!window.nuvem||!nuv.u)return aviso("Entre com o Google para enviar a quem toca.");
+ $("publicar").disabled=true;
+ try{const url=await window.nuvem.publicar(d,{titulo:s.titulo,tempo:s.tempo,itens});
+  $("link").value=url;$("zap").href="https://wa.me/?text="+encodeURIComponent("Cifras da missa de "+fmt(d)+": "+url);$("partilha").hidden=false;aviso("Cifras publicadas");}
+ catch(e){console.error(e);aviso(e.code=="permission-denied"?"A publicação ainda não foi liberada no Firebase.":"Não consegui publicar. Verifique a internet.")}
+ $("publicar").disabled=false};
+$("copiar").onclick=()=>navigator.clipboard.writeText($("link").value).then(()=>aviso("Link copiado"),()=>$("link").select());
+
 // backup
 $("exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:"application/json"}));a.download="backup-folha-canto.json";a.click()};
 $("imp").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d.songs||!d.sheets)throw 0;db=d;delete db.sync;save();window.nuvem?.tudo(db);drawList();aviso("Cópia restaurada")}catch{alert("Arquivo inválido")}};
@@ -473,7 +494,7 @@ buscaLit();drawSlots();importar();
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {getFirestore,collection,getDocs,doc,setDoc,deleteDoc,writeBatch} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import {getFirestore,collection,getDocs,getDoc,doc,setDoc,deleteDoc,writeBatch} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 // chaves públicas do app web: quem protege os dados são as regras do Firestore (cada conta só acessa usuarios/<seu uid>)
 const app=initializeApp({apiKey:"AIzaSyD_Ju1dDDgC8M1cr7ZDGEKzv7OQ2DF7Wp4",authDomain:location.hostname.endsWith(".web.app")?location.hostname:"folha-de-canto-10ab0.firebaseapp.com",projectId:"folha-de-canto-10ab0",storageBucket:"folha-de-canto-10ab0.firebasestorage.app",messagingSenderId:"410562126725",appId:"1:410562126725:web:da67e82aa42ca9caeb1aec"});
 const auth=getAuth(app),fs=getFirestore(app);let uid=null;
@@ -490,6 +511,10 @@ window.nuvem={
  delSong:id=>uid&&run(deleteDoc(ref("musicas",id))),
  delSheet:d=>uid&&run(deleteDoc(ref("folhas",d))),
  enviar:(ss,ff)=>uid&&(ss.length||Object.keys(ff).length)&&run(lote([...ss.map(x=>["musicas",x.id,x]),...Object.entries(ff).map(([d,v])=>["folhas",d,v])])),
+ publicar:async(data,folha)=>{const r=doc(fs,"publicadas",uid),atual=(await getDoc(r)).data()?.folhas||{};atual[data]=limpo(folha);
+  // ficam as 8 datas mais recentes, incluindo a que acabou de ser enviada
+  const datas=[data,...Object.keys(atual).filter(x=>x!=data).sort().reverse()].slice(0,8);
+  await setDoc(r,{folhas:Object.fromEntries(datas.map(x=>[x,atual[x]])),em:Date.now()});return location.origin+"/tocar.html?g="+uid},
  tudo:d=>uid&&run(lote([...d.songs.map(x=>["musicas",x.id,x]),...Object.entries(d.sheets).map(([k,v])=>["folhas",k,v])]))};
 dg("Firebase carregado, authDomain="+auth.config.authDomain);
 getRedirectResult(auth).then(r=>dg("volta do Google: "+(r?r.user.email:"sem retorno pendente"))).catch(e=>{dg("erro na volta do Google: "+(e.code||e.message));st("erro",e)});

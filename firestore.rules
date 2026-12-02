@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // músicas e histórico: cada conta só vê os próprios dados
+    match /usuarios/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // cifras publicadas para quem toca: quem tem o link lê; só o dono grava; ninguém lista
+    match /publicadas/{uid} {
+      allow get: if true;
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
